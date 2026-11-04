@@ -4,7 +4,7 @@
 // vacía, se ensancha por pasos y se dice qué se cambió — eso es lo que hace que
 // la conversación sirva en vez de frustrar.
 
-import { movies, cinemas, showtimes, nearest } from './catalog.js';
+import { movies, cinemas, showtimes, nearest, funcionesPorFecha, diaSinPublicar } from './catalog.js';
 import { edadDelCatalogo } from './api.js';
 import { seatMap, bestBlocks, SalaAgotada, cabida } from './seatmap.js';
 import { parse, limaToday, generoPorNombre, tokens } from './parser.js';
@@ -18,6 +18,8 @@ const MISSING = {
 const titulo = (s) => (s ?? '').replace(/\b\w/g, (c) => c.toUpperCase());
 /** Frases: sólo la primera letra ("31 de febrero no existe"). */
 const cuandoTexto = (dia, today) => (dia === today ? 'hoy' : sayDate(dia, today));
+/** «de mañana», pero «del sábado 7»: nunca «de el sábado». */
+const deDia = (cuando) => (cuando.startsWith('el ') ? `del ${cuando.slice(3)}` : `de ${cuando}`);
 /** «hoy, mañana y el viernes 3»: enumera sin afirmar más de lo que se miró. */
 const unir = (xs) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
 /** Cuántos días más de la misma película y sede se prueban si uno está agotado. */
@@ -916,6 +918,9 @@ async function carteleraDeLaSede({ intent, movieList, today }) {
     (!intent.idioma || s.languages.includes(intent.idioma.valor));
   const filtro = [intent.formato?.dice, intent.idioma?.dice].filter(Boolean).join(' ');
   const tipo = filtro ? ` ${filtro}` : '';
+  // ¿Es que no hay, o que Cineplanet todavía no publicó ese día? Decir lo primero
+  // cuando es lo segundo afirma algo que no se sabe.
+  const aun = dia > today && diaSinPublicar(await funcionesPorFecha(), dia, today);
 
   // Una sola pasada por la cartelera de la sede: de ahí salen todas las
   // respuestas posibles, y antes se recorría hasta tres veces.
@@ -998,11 +1003,14 @@ async function carteleraDeLaSede({ intent, movieList, today }) {
     return {
       estado: 'cartelera',
       // Repetir la franja pedida es lo que deja ver si se entendió bien.
-      pregunta: intent.genero
-        ? `${frase(intent.genero.dice)}${filtro ? ` (${filtro})` : ''} en ${cine} ${cuando}${franja}:`
-        : filtro
-          ? `Con ${filtro} en ${cine} ${cuando}${franja}:`
-          : `En ${cine} ${cuando}${franja} dan:`,
+      pregunta: aun
+        ? // Lo que se lista es sólo lo ya cargado: decirlo, o parece toda la cartelera.
+          `Cineplanet todavía no publicó toda la programación ${deDia(cuando)}. Por ahora en ${cine} hay:`
+        : intent.genero
+          ? `${frase(intent.genero.dice)}${filtro ? ` (${filtro})` : ''} en ${cine} ${cuando}${franja}:`
+          : filtro
+            ? `Con ${filtro} en ${cine} ${cuando}${franja}:`
+            : `En ${cine} ${cuando}${franja} dan:`,
       opciones: listar(pedido),
       intent,
       contexto: recordar(intent),
@@ -1046,9 +1054,11 @@ async function carteleraDeLaSede({ intent, movieList, today }) {
         ? intent.genero
           ? `No hay ${intent.genero.nada}${tipo} hoy${franjaUtil} en ${cine}`
           : `Hoy ya no quedan funciones${tipo}${franjaUtil} en ${cine}`
-        : `${frase(cuandoTexto(dia, today))} no hay ${
-            intent.genero ? intent.genero.nada : 'funciones'
-          }${tipo}${franjaUtil} en ${cine}`;
+        : aun
+          ? `Cineplanet todavía no publicó las funciones ${deDia(cuandoTexto(dia, today))} en ${cine}`
+          : `${frase(cuandoTexto(dia, today))} no hay ${
+              intent.genero ? intent.genero.nada : 'funciones'
+            }${tipo}${franjaUtil} en ${cine}`;
     return {
       estado: 'cartelera',
       pregunta: `${abre}, pero ${sayDate(cuandoOtro, today)} sí:`,
@@ -1609,6 +1619,12 @@ async function caminoDeCompra(ctx) {
       pelicula: intent.movie.title,
       cine: intent.cinema.name,
       fechaPedida: intent.date ? sayDate(intent.date, today) : null,
+      // El día pedido no tiene funciones porque Cineplanet aún no lo publicó, no
+      // porque la película no se dé: la web lo dice así.
+      sinPublicar:
+        !!intent.date &&
+        elegida.date !== intent.date &&
+        diaSinPublicar(await funcionesPorFecha(), intent.date, today),
       ventana: intent.said.time,
       personas: asientos,
       motivoDia,

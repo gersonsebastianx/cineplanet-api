@@ -600,6 +600,9 @@ async function pedirCine(bloque) {
   fila.append(el('span', 'nota', cines.length ? 'o escribe tu distrito' : 'escribe tu distrito o ciudad'));
 }
 
+// «de mañana», pero «del sábado 7»: nunca «de el sábado».
+const deDia = (c) => (c.startsWith('el ') ? `del ${c.slice(3)}` : `de ${c}`);
+
 function responder(r) {
   if (r.contexto) contexto = r.contexto;
   // Lo que se preguntó de la película —duración, clasificación— se contesta antes.
@@ -657,6 +660,9 @@ function responder(r) {
       } else {
         decir(`Hoy ya no quedan funciones de ${p.pelicula} en ${p.cine}. La siguiente:`);
       }
+    } else if (p.sinPublicar) {
+      // No es que no haya: Cineplanet todavía no cargó ese día.
+      decir(`Cineplanet todavía no publicó las funciones ${deDia(p.fechaPedida)}. La siguiente de ${p.pelicula} en ${p.cine}:`);
     } else {
       decir(`${p.fechaPedida} no hay ${p.pelicula} en ${p.cine}. La siguiente:`);
     }
@@ -664,7 +670,11 @@ function responder(r) {
     // «Ese día no hay…» sería falso: había funciones, pero sin lugar.
     decir(`${p.pelicula} ${p.motivoDia} en ${p.cine}. La siguiente con lugar:`);
   } else if (r.ajuste === 'ultimo-dia') {
-    decir(`${p.pelicula} ya no llega hasta ${p.fechaPedida ?? 'esa fecha'} en ${p.cine}. La última función:`);
+    decir(
+      p.sinPublicar
+        ? `Cineplanet todavía no publicó las funciones ${deDia(p.fechaPedida)}. La última que hay de ${p.pelicula} en ${p.cine}:`
+        : `${p.pelicula} ya no llega hasta ${p.fechaPedida ?? 'esa fecha'} en ${p.cine}. La última función:`,
+    );
   } else if (r.relativa) {
     decir(r.relativa === 'despues' ? 'Una más tarde:' : r.relativa === 'antes' ? 'Una más temprano:' : 'Otro día:');
   } else {

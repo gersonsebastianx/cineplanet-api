@@ -169,6 +169,40 @@ export async function showtimes({ movie, date, from, to, cinemaIds }) {
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.minutes - b.minutes);
 }
 
+/** Cuántas funciones hay en todo el país por fecha (YYYY-MM-DD → número). */
+export async function funcionesPorFecha() {
+  const { sessions } = await getSessions();
+  const conteo = new Map();
+  for (const s of sessions) {
+    const when = parseShowtime(s.showtime);
+    if (when) conteo.set(when.date, (conteo.get(when.date) ?? 0) + 1);
+  }
+  return conteo;
+}
+
+/**
+ * ¿Cineplanet todavía no publicó la programación de ese día?
+ *
+ * El 4 de noviembre tenía 1.230 funciones para hoy y 34 para mañana, sólo
+ * especiales: la semana nueva aún no estaba cargada. Decir «mañana no hay
+ * funciones» afirma algo que no se sabe; lo cierto es que no está publicado.
+ *
+ * Sólo se mira la semana próxima —más lejos están las preventas— y se compara
+ * con el día más cargado que sí hay: un día con menos del 15 % de eso es
+ * programación a medio cargar, no un día de poca cartelera.
+ */
+export function diaSinPublicar(conteos, dia, hoy) {
+  if (!dia || dia <= hoy) return false;
+  const limite = new Date(`${hoy}T12:00:00Z`);
+  limite.setUTCDate(limite.getUTCDate() + 7);
+  if (dia > limite.toISOString().slice(0, 10)) return false;
+  const cerca = [...conteos].filter(([d]) => d >= hoy && d <= limite.toISOString().slice(0, 10));
+  const normal = Math.max(0, ...cerca.map(([, n]) => n));
+  // Con poca actividad en todos los días (temporada baja) no hay referencia.
+  if (normal < 200) return false;
+  return (conteos.get(dia) ?? 0) < normal * 0.15;
+}
+
 /** 'hoy' | 'mañana' | 'YYYY-MM-DD' → fecha en horario de Lima. */
 export function resolveDate(input) {
   if (!input) return null;
