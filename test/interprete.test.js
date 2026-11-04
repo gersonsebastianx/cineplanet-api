@@ -13,7 +13,24 @@ import assert from 'node:assert/strict';
 import { parse, STOP } from '../src/parser.js';
 import { movies, cinemas } from '../src/catalog.js';
 
-const [ms, cs] = [await movies(), await cinemas()];
+const [real, cs] = [await movies(), await cinemas()];
+
+// Los títulos que estas pruebas nombran. La cartelera cambia sola y cada vez que
+// una de estas películas se iba, las pruebas que la nombraban se ponían rojas
+// —catorce corridas seguidas en octubre, otra semana en noviembre— o se
+// saltaban y dejaban de probar el mecanismo. Se inyectan **sólo si faltan**: con
+// o sin ellas en cartelera, el intérprete se prueba igual.
+const REFERENCIA = [
+  'La Odisea', 'Toy Story 5', 'Moana', 'Shrek [2001]', 'Spider man Un nuevo dia',
+  'El Final de la Calle Oak', 'La Noche Del Demonio Están Entre Nosotros',
+  'Mi Vecino Totoro', 'Harry Potter y la Piedra Filosofal',
+];
+const ms = [
+  ...real,
+  ...REFERENCIA.filter((t) => !real.some((m) => m.title === t)).map((title, i) => ({
+    id: `REF-${i}`, title, slug: title.toLowerCase().replace(/\W+/g, '-'), cinemas: [],
+  })),
+];
 const leer = (frase) => parse(frase, { movies: ms, cinemas: cs });
 const hm = (m) => (m == null ? null : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`);
 
@@ -942,4 +959,22 @@ test('«otra» sola, tras ver una película, pide otra película', () => {
   }
   // Pero «quiero otra entrada» o «otra hora» no.
   assert.equal(leerInv('otra hora').otraPelicula, false);
+});
+
+test('«cerca de mi casa» o «de mi trabajo» dicen dónde, no qué película', () => {
+  // El barrido de GitHub lo detectó el 28 de octubre: entró «La casa de las
+  // Galletas» y «cerca de mi casa» —una frase muy común— pasó a elegirla con
+  // certeza alta. Título inyectado: no depende de lo que haya en cartelera.
+  const conCasa = [
+    ...ms.filter((m) => !/^la casa de las galletas$/i.test(m.title.trim())),
+    { id: 'T-CASA', title: 'La casa de las Galletas', slug: 'casa', cinemas: [] },
+  ];
+  for (const f of ['cerca de mi casa', 'por mi casa', 'cerca de mi trabajo', 'cerca de la universidad', 'en mi casa']) {
+    const r = parse(f, { movies: conCasa, cinemas: cs });
+    assert.notEqual(r.movie?.id, 'T-CASA', `«${f}» eligió la película`);
+    assert.ok(!r.movieSugerencias.some((m) => m.id === 'T-CASA'), `«${f}» la propuso`);
+  }
+  // Y el título, dicho de verdad, sigue funcionando.
+  assert.equal(parse('la casa de las galletas', { movies: conCasa, cinemas: cs }).movie?.id, 'T-CASA');
+  assert.equal(parse('quiero ver la casa de las galletas en san miguel', { movies: conCasa, cinemas: cs }).movie?.id, 'T-CASA');
 });

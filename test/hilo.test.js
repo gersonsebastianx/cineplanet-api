@@ -172,15 +172,19 @@ test('esa pregunta no borra la función que ya se tenía', async () => {
 test('«otra película» ofrece otras, no repite la misma', async (t) => {
   // La primera sede de la lista puede ser una chica con una sola película
   // mañana —CP Alcazar— y la prueba se saltaba sola: se busca una que sirva.
+  // «Mañana» a veces no está publicado todavía: se prueba con «hoy» si hace falta.
   let lista = null;
-  for (const c of await cinemas()) {
-    const intento = await resolve(`que dan mañana en ${c.name}`);
-    if (intento.estado === 'cartelera' && intento.opciones?.length >= 2) {
-      lista = intento;
-      break;
+  const sedes = await cinemas();
+  buscando: for (const dia of ['mañana', 'hoy']) {
+    for (const c of sedes) {
+      const intento = await resolve(`que dan ${dia} en ${c.name}`);
+      if (intento.estado === 'cartelera' && intento.opciones?.length >= 2) {
+        lista = intento;
+        break buscando;
+      }
     }
   }
-  if (!lista) return t.skip('ninguna sede tiene dos películas mañana');
+  if (!lista) return t.skip('ninguna sede tiene dos películas hoy ni mañana');
   const op = lista.opciones[0];
   const tarjeta = await resolve(op.nombre, { contexto: lista.contexto, elegido: { peliculaId: op.peliculaId } });
 

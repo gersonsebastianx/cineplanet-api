@@ -19,11 +19,20 @@ const { cinemas } = await import('../src/catalog.js');
 
 test('sin mapas no se afirma que no hay lugar', async (t) => {
   let r = null;
-  for (const c of (await cinemas()).slice(0, 8)) {
-    const intento = await resolve(`que dan mañana en ${c.name} para 6 personas`);
-    if (intento.estado !== 'elige-cine') {
-      r = intento;
-      break;
+  // Se busca una sede que **llegue al camino de las butacas**: la primera de la
+  // lista puede ser chica y no tener funciones mañana (CP Alcazar), y entonces la
+  // respuesta es «no hay funciones», que no mira ningún mapa y no prueba nada.
+  // Y un día que tenga cartelera: Cineplanet publica la semana nueva con
+  // retraso y algunos miércoles «mañana» no tiene funciones en ninguna sede.
+  const sinFunciones = /no hay funciones|no tiene funciones|ya no quedan|no hay nada|todavía no publicó/i;
+  const sedes = (await cinemas()).slice(0, 25);
+  buscando: for (const dia of ['mañana', 'hoy']) {
+    for (const c of sedes) {
+      const intento = await resolve(`que dan ${dia} en ${c.name} para 6 personas`);
+      if (intento.estado !== 'elige-cine' && !sinFunciones.test(intento.pregunta ?? intento.mensaje ?? '')) {
+        r = intento;
+        break buscando;
+      }
     }
   }
   if (!r) return t.skip('sin cartelera para mañana');
