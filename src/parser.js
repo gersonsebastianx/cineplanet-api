@@ -811,6 +811,12 @@ const ACOMPANADO =
 const EN_GRUPO_VAGO =
   /\b(con\s+)?(mis|unos|unas)\s+(amig[oa]s|herman[oa]s|prim[oa]s|hij[oa]s)\b|\b(con\s+)?(mi|toda\s+mi|toda\s+la)\s+familia\b|\ben\s+familia\b/;
 const PAREJA = /\b(mi|con)\s+(novi[ao]|espos[ao]|pareja|enamorad[ao])\b/;
+// Dónde se está, dicho sin nombrar el lugar: «cerca de mi casa», «por mi
+// trabajo». Es una referencia a un sitio, no un título: «casa» y «trabajo» están
+// en títulos de películas, y «cerca de mi casa» pasó a elegir «La casa de las
+// Galletas» con certeza alta el día que entró a cartelera.
+const UBICACION_PROPIA =
+  /\b(?:mi|mis|la|el)\s+(casa|trabajo|oficina|universidad|colegio|uni|chamba|departamento|depa|barrio|zona|cuadra)\b/;
 
 /** Minúsculas y sin tildes, pero con la puntuación: «no, quiero» ≠ «no quiero». */
 const conPuntuacion = (s) =>
@@ -947,7 +953,7 @@ export function parse(text, { movies, cinemas, today = limaToday() }) {
     return t === titulo || (titulo.length >= 6 && t.includes(titulo));
   });
   if (!tituloEntero) {
-    for (const quien of [ACOMPANADO, EN_GRUPO_VAGO, PAREJA]) {
+    for (const quien of [ACOMPANADO, EN_GRUPO_VAGO, PAREJA, UBICACION_PROPIA]) {
       const dicho = quien.exec(t)?.[0];
       if (dicho) for (const w of tokens(dicho)) used.add(w);
     }
@@ -1139,6 +1145,7 @@ export function parse(text, { movies, cinemas, today = limaToday() }) {
     ...tokens(dichoGenero),
     ...datosPedidos.flatMap(([, re]) => tokens(re.exec(norm(text))?.[0] ?? '')),
     ...(otraHora ? tokens(otraHora[1].exec(norm(text))?.[0] ?? '') : []),
+    ...tokens(UBICACION_PROPIA.exec(norm(text))?.[0] ?? ''),
     ...(BUTACAS_PROPIAS.test(t) ? tokens(BUTACAS_PROPIAS.exec(t)?.[0] ?? '') : []),
     ...(BUTACAS_LIBRES.test(t) ? tokens(BUTACAS_LIBRES.exec(t)?.[0] ?? '') : []),
     ...(OTRA_PELICULA.test(t) ? tokens(OTRA_PELICULA.exec(t)?.[0] ?? '') : []),
