@@ -15,9 +15,19 @@ name: Revisión
   schedule:
     - cron: "17 14 * * *"
     - cron: "17 2 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      forzar_actividad:
+        description: "Hacer el commit de mantenimiento aunque el último sea reciente (para probarlo)"
+        type: boolean
+        default: false
   push:
     branches: [main]
+
+# Sólo para el último paso, que empuja un commit vacío cada tanto: el token por
+# defecto es de lectura. Lo demás no escribe nada.
+permissions:
+  contents: write
 
 jobs:
   revisar:
@@ -67,3 +77,24 @@ jobs:
       - name: Cineplanet caido
         if: steps.cineplanet.outputs.motivo == 'caida'
         run: echo "::notice::Pruebas y barrido saltados porque Cineplanet no responde. No es un fallo de este repositorio."
+
+      # GitHub desactiva solo los workflows programados de un repositorio público
+      # tras 60 días sin actividad, y esta revisión sólo escribe cuando algo falla:
+      # apagada, no avisaría de nada y nadie lo notaría. Para que eso no pase, si el
+      # último commit tiene 45 días o más se empuja uno vacío. Va al final y con
+      # `continue-on-error`: nunca puede ser la razón de que la revisión salga roja.
+      - name: Mantener viva la revisión programada
+        if: always() && (github.event_name == 'schedule' || inputs.forzar_actividad)
+        continue-on-error: true
+        env:
+          FORZAR: ${{ inputs.forzar_actividad }}
+        run: |
+          dias=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          echo "El último commit tiene $dias días."
+          if [ "$dias" -ge 45 ] || [ "$FORZAR" = "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Mantenimiento: la revisión programada sigue viva"
+            git push
+            echo "Commit de mantenimiento empujado."
+          fi
