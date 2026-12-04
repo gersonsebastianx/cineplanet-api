@@ -1098,11 +1098,30 @@ async function carteleraDeLaSede({ intent, movieList, today }) {
     };
   }
   if (!intent.genero) return null;
+  // Del género pedido no hay nada en esta sede y hoy ya no queda otra cosa (a las
+  // 23:00 no queda ninguna función): decirlo y callar era un callejón. Se ofrece
+  // lo que sí se da el próximo día, y si ni eso, al menos otra sede.
+  // Sin nombrar la franja, "no hay nada de terror hoy" es más rotundo de lo que
+  // sabemos: puede haber, sólo que no a la hora pedida.
+  const noHay = `No hay ${intent.genero.nada}${franja} en ${cine} ${cuandoTexto(dia, today)}.`;
+  if (cualquieraAdelante.length) {
+    const cuandoOtro = cualquieraAdelante.map((m) => m.dia).sort()[0];
+    return {
+      estado: 'cartelera',
+      pregunta: `${noHay} ${frase(cuandoTexto(cuandoOtro, today))} sí dan:`,
+      opciones: cualquieraAdelante
+        .filter((m) => m.dia === cuandoOtro)
+        .slice(0, 6)
+        .map((m) => ({ nombre: m.titulo, peliculaId: m.id })),
+      intent,
+      // Se suelta el género —ya se dijo que no hay— y se recuerda el día ofrecido.
+      contexto: recordar({ ...intent, genero: null, date: cuandoOtro, from: null, to: null }),
+    };
+  }
   return {
-    estado: 'sin-cartelera',
-    // Sin nombrar la franja, "no hay nada de terror hoy" es más rotundo de
-    // lo que sabemos: puede haber, sólo que no a la hora pedida.
-    mensaje: `No hay ${intent.genero.nada}${franja} en ${cine} ${cuandoTexto(dia, today)}.`,
+    estado: 'cartelera',
+    pregunta: `${noHay} ¿Pruebo en otro cine?`,
+    opciones: [{ nombre: 'Otro cine' }],
     intent,
     contexto: recordar(intent),
   };

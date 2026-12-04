@@ -173,6 +173,19 @@ for (const c of cinemaList.slice(0, 20)) {
   }
 }
 
+// 5. Géneros sin salida. «algo para niños» en una sede que no tiene nada infantil,
+//    a una hora en que ya no queda otra cosa, respondía «no hay nada…» y callaba:
+//    un callejón que el barrido de la tarde no ve porque a esa hora sí queda algo.
+//    Se prueba el género en **cada** sede y la respuesta tiene que dejar seguir.
+for (const c of cinemaList) {
+  for (const g of ['algo para niños', 'algo de terror', 'una de comedia']) {
+    const r = await turno(`${g} en ${c.name}`);
+    if (!r) continue;
+    const sigue = r.opciones?.length > 0 || r.estado === 'ok' || /\?/.test(dicho(r));
+    if (!sigue) hallazgos.callejon.push([`${g} en ${c.name}`, dicho(r) || '(respuesta muda)']);
+  }
+}
+
 console.log(
   `\n${cinemaList.length} sedes · ${conFunciones} películas con funciones · ${tarjetas} tarjetas armadas · ${hilos} hilos de «más tarde»`,
 );
